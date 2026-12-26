@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#0a0e13"/>
+<title>AI Referee</title>
+<style>
+:root{--bg:#0a0e13;--panel:#111823;--panel2:#0d131c;--line:#1e2836;--txt:#e8eef6;--dim:#8b9aab;--acc:#2fbf71;--warn:#f2a93b;--red:#e5484d;--blue:#4d8ef7}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+.view{min-height:100dvh;display:flex;flex-direction:column}
+/* ---------- setup ---------- */
+#v-setup{padding:18px 16px calc(24px + env(safe-area-inset-bottom));gap:14px}
+h1{font-size:22px;margin:6px 0 2px;letter-spacing:-.02em}
+.sub{color:var(--dim);font-size:13px;margin:0 0 6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+label.f{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.06em}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;outline:none}
+input:focus,select:focus{border-color:var(--acc)}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.hint{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.4}
+.hint a{color:var(--blue)}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-weight:600}
+.btn.acc{background:var(--acc);color:#04170c;border-color:transparent}
+.btn.ghost{background:transparent}
+.btn:active{transform:scale(.985)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.toggle:first-child{border-top:0}
+.sw{width:48px;height:28px;border-radius:99px;background:var(--line);position:relative;flex:0 0 auto;transition:.15s}
+.sw i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:99px;background:#93a2b3;transition:.15s}
+.sw.on{background:var(--acc)}.sw.on i{left:23px;background:#04170c}
+.stamp{text-align:center;color:#54657a;font-size:11px;margin-top:auto;padding-top:14px}
+/* ---------- match ---------- */
+#v-match{padding-bottom:env(safe-area-inset-bottom)}
+.topbar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.scoreline{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
+.tname{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34%}
+.score{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.clock{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
+.iconbtn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;width:38px;height:38px;font-size:16px}
+.stage{position:relative;background:#000;height:min(44vh,420px);overflow:hidden}
+#cam{width:100%;height:100%;object-fit:cover;display:block}
+.camoff{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:13px;text-align:center;padding:20px}
+.chip{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:4px 10px;font-size:11px;letter-spacing:.04em;backdrop-filter:blur(6px)}
+.chip.rec{color:#ff8080;border-color:rgba(229,72,77,.5)}
+.banner{padding:10px 14px;font-size:14px;background:var(--panel2);border-bottom:1px solid var(--line);min-height:44px;display:flex;align-items:center;color:var(--dim)}
+.banner.live{color:var(--txt)}
+.banner .conf{margin-left:auto;font-size:11px;color:var(--dim)}
+.controls{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;padding:10px}
+.big{border-radius:13px;padding:15px 10px;font-weight:700;font-size:14px;background:var(--panel);border:1px solid var(--line)}
+.big.acc{background:var(--acc);color:#04170c;border-color:transparent}
+.big.warn{background:var(--warn);color:#20160a;border-color:transparent}
+.askrow{display:flex;gap:8px;padding:0 10px 10px}
+.askrow input{flex:1}
+.askrow button{border-radius:10px;padding:0 16px;background:var(--panel);border:1px solid var(--line)}
+.feed{flex:1;overflow-y:auto;padding:0 10px 14px;display:flex;flex-direction:column;gap:6px}
+.ev{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:13px}
+.ev .t{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.ev .ty{font-weight:700;font-size:12px;letter-spacing:.03em;text-transform:uppercase}
+.ev .d{color:var(--dim);font-size:12.5px;margin-top:2px}
+.ev .cf{font-size:11px;color:var(--dim);text-align:right;flex:0 0 auto}
+.ev .evh{display:flex;gap:10px;align-items:flex-start}
+.ev.foul .ty{color:var(--warn)} .ev.goal .ty{color:var(--acc)}
+.ev.card .ty{color:var(--red)} .ev.info .ty{color:var(--blue)}
+.ev .acts{grid-column:1/-1;display:flex;gap:8px;margin-top:6px}
+.ev .acts button{flex:1;border-radius:9px;padding:8px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--panel2)}
+.ev .acts .ok{background:var(--acc);color:#04170c;border-color:transparent}
+.ev.dismissed{opacity:.4}
+.ev.confirmed{border-color:rgba(47,191,113,.45)}
+.flash{position:fixed;inset:0;background:rgba(229,72,77,.3);opacity:0;pointer-events:none;transition:opacity .22s;z-index:60}
+.flash.on{opacity:1}
+.banner.alert{background:#3a0d10;color:#ffd7d9;border-bottom-color:#7a1f24;font-weight:700}
+/* ---------- report ---------- */
+#v-report{padding:18px 16px calc(24px + env(safe-area-inset-bottom));gap:12px;overflow-y:auto}
+.rtitle{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+.rscore{font-size:16px;color:var(--dim)}
+.award{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.award b{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim);display:block;font-weight:600}
+.award span{font-size:15px;font-weight:700}
+.award.motm{border-color:rgba(242,169,59,.5);background:linear-gradient(180deg,rgba(242,169,59,.12),rgba(242,169,59,.02))}
+.sumbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:14px;line-height:1.55;white-space:pre-wrap}
+/* ---------- modal ---------- */
+.modal{position:fixed;inset:0;background:rgba(4,7,11,.72);display:flex;align-items:flex-end;z-index:50;backdrop-filter:blur(3px)}
+.sheet{width:100%;max-height:92dvh;overflow-y:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet h2{margin:0 0 10px;font-size:17px}
+</style>
+</head>
+<body>
+
+<!-- ================= SETUP ================= -->
+<section id="v-setup" class="view">
+  <h1>AI Referee</h1>
+  <p class="sub">A live second referee in your pocket. It watches your camera, calls fouls, keeps the score and picks the best players at full time.</p>
+
+  <div class="card">
+    <label class="f">Teams</label>
+    <div class="row">
+      <input type="text" id="inTeamA" placeholder="Team A name"/>
+      <input type="text" id="inTeamB" placeholder="Team B name"/>
+    </div>
+    <label class="f">Kits (so it knows who is who)</label>
+    <div class="row">
+      <input type="text" id="inKitA" placeholder="e.g. blue shirts"/>
+      <input type="text" id="inKitB" placeholder="e.g. white shirts"/>
+    </div>
+  </div>
+
+  <div class="card">
+    <label class="f">Free Google AI Studio key</label>
+    <input type="password" id="inKey" placeholder="AIza..." autocomplete="off" spellcheck="false"/>
+    <div class="hint">Free, no card needed: open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> &rarr; Create API key &rarr; copy it here. The key stays on this phone (stored in this browser only).</div>
+    <label class="f">Model</label>
+    <div class="row">
+      <select id="inModel"></select>
+      <button class="btn" id="btnModels" style="flex:0 0 auto">Load list</button>
+    </div>
+    <div class="hint" id="modelHint">Tap “Load list” with your key in place to see the models your free key can use.</div>
+    <label class="f">Frame every</label>
+    <div class="row">
+      <select id="inInterval">
+        <option value="1000">1 second (turbo, burns quota)</option>
+        <option value="2000">2 seconds (fast)</option>
+        <option value="3000">3 seconds</option>
+        <option value="5000">5 seconds</option>
+        <option value="8000">8 seconds (saves quota)</option>
+        <option value="12000">12 seconds (very light)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toggle"><span>Voice calls (speaker)</span><div class="sw" id="swVoice"><i></i></div></div>
+    <div class="toggle"><span>Demo mode (no key needed)</span><div class="sw" id="swDemo"><i></i></div></div>
+  </div>
+
+  <div class="card">
+    <label class="f">Foul alerts (automatic)</label>
+    <select id="inSens">
+      <option value="55">High &mdash; flags more, some false alarms</option>
+      <option value="70">Balanced (recommended)</option>
+      <option value="85">Strict &mdash; only clear fouls</option>
+    </select>
+    <div class="toggle" style="margin-top:12px"><span>Turbo &mdash; call fouls as fast as the model allows</span><div class="sw" id="swTurbo"><i></i></div></div>
+    <div class="toggle"><span>Second look (VAR) before calling a foul</span><div class="sw" id="swVar"><i></i></div></div>
+    <div class="toggle"><span>Alert sound + vibration</span><div class="sw" id="swSound"><i></i></div></div>
+    <div class="hint">Every frame is checked for fouls. When one is seen, the phone flashes, buzzes, beeps and the referee says it out loud &mdash; you do nothing.</div>
+  </div>
+
+  <button class="btn acc" id="btnSave" style="padding:16px;font-size:16px">Start using AI Referee</button>
+  <div class="hint" style="text-align:center">Works best on Chrome (Android) or Safari (iPhone). Needs HTTPS, so host it — see SETUP.md.</div>
+  <div class="stamp">AI Referee v1.2 &middot; built 2026-12-26</div>
+</section>
+
+<!-- ================= MATCH ================= -->
+<section id="v-match" class="view hidden">
+  <div class="topbar">
+    <button class="iconbtn" id="btnSettings" title="Settings">&#9776;</button>
+    <div class="scoreline">
+      <span class="tname" id="lblA">Team A</span>
+      <span class="score" id="lblScore">0 - 0</span>
+      <span class="tname" id="lblB">Team B</span>
+    </div>
+    <div class="clock" id="lblClock">00:00</div>
+  </div>
+
+  <div class="stage">
+    <video id="cam" playsinline muted autoplay></video>
+    <div class="camoff" id="camOff">Starting camera…</div>
+    <div class="chip" id="lblHalf">1st half</div>
+    <div class="chip rec hidden" id="lblRec" style="left:auto;right:10px">&#9679; LIVE</div>
+    <div class="chip hidden" id="lblLat" style="top:auto;bottom:10px">—</div>
+  </div>
+
+  <div class="banner" id="banner">Tap Start match when you are ready.</div>
+
+  <div class="controls">
+    <button class="big acc" id="btnFlow">Start match</button>
+    <button class="big" id="btnGoalA">Goal A</button>
+    <button class="big" id="btnGoalB">Goal B</button>
+  </div>
+  <div class="askrow">
+    <input type="text" id="askInput" placeholder="Ask the ref… (e.g. was that a foul?)"/>
+    <button id="btnAsk">Ask</button>
+  </div>
+
+  <div class="feed" id="feed"></div>
+</section>
+
+<!-- ================= REPORT ================= -->
+<section id="v-report" class="view hidden">
+  <h1 class="rtitle" id="rTitle">Full time</h1>
+  <div class="rscore" id="rScore"></div>
+  <div class="award motm"><b>Man of the match</b><span id="rMotm">—</span></div>
+  <div class="award"><b>Best goalkeeper</b><span id="rGk">—</span></div>
+  <div class="award"><b>Best defender (CB)</b><span id="rCb">—</span></div>
+  <div class="award"><b>Best midfielder</b><span id="rMf">—</span></div>
+  <div class="award"><b>Best forward</b><span id="rFw">—</span></div>
+  <div class="sumbox" id="rSummary"></div>
+  <button class="btn" id="btnCopy">Copy report</button>
+  <button class="btn acc" id="btnNew">New match</button>
+</section>
+
+<!-- ================= SETTINGS SHEET ================= -->
+<div class="modal hidden" id="modal">
+  <div class="sheet">
+    <h2>Match settings</h2>
+    <label class="f">Teams</label>
+    <div class="row"><input type="text" id="sTeamA"/><input type="text" id="sTeamB"/></div>
+    <label class="f">Kits</label>
+    <div class="row"><input type="text" id="sKitA" placeholder="blue shirts"/><input type="text" id="sKitB" placeholder="white shirts"/></div>
+    <label class="f">API key</label>
+    <input type="password" id="sKey" autocomplete="off" spellcheck="false"/>
+    <label class="f">Model</label>
+    <div class="row"><select id="sModel"></select><button class="btn" id="sModels" style="flex:0 0 auto">Load list</button></div>
+    <label class="f">Frame every</label>
+    <select id="sInterval">
+      <option value="1000">1 second (turbo)</option><option value="2000">2 seconds (fast)</option>
+      <option value="3000">3 seconds</option><option value="5000">5 seconds</option>
+      <option value="8000">8 seconds</option><option value="12000">12 seconds</option>
+    </select>
+    <div class="toggle" style="margin-top:12px"><span>Voice calls</span><div class="sw" id="swVoice2"><i></i></div></div>
+    <div class="toggle"><span>Demo mode</span><div class="sw" id="swDemo2"><i></i></div></div>
+    <label class="f">Foul alert sensitivity</label>
+    <select id="sSens">
+      <option value="55">High &mdash; flags more, some false alarms</option>
+      <option value="70">Balanced (recommended)</option>
+      <option value="85">Strict &mdash; only clear fouls</option>
+    </select>
+    <div class="toggle" style="margin-top:10px"><span>Turbo &mdash; call fouls as fast as the model allows</span><div class="sw" id="swTurbo2"><i></i></div></div>
+    <div class="toggle"><span>Second look (VAR) before calling a foul</span><div class="sw" id="swVar2"><i></i></div></div>
+    <div class="toggle"><span>Alert sound + vibration</span><div class="sw" id="swSound2"><i></i></div></div>
+    <button class="btn acc" id="btnSaveSettings" style="width:100%;margin-top:14px">Save</button>
+    <button class="btn ghost" id="btnCloseSettings" style="width:100%;margin-top:8px">Close</button>
+    <div class="stamp">AI Referee v1.2 &middot; built 2026-12-26</div>
+  </div>
+</div>
+
+<div id="flash" class="flash"></div>
+
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+
+var DEFAULTS = {apiKey:'', model:'gemini-2.5-flash-lite', teamA:'Team A', kitA:'', teamB:'Team B', kitB:'', interval:5000, voice:true, demo:false, foulThreshold:70, varCheck:true, alertSound:true, turbo:false};
+var S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('airef.settings')||'{}'));
+S.phase='idle'; S.running=false; S.scoreA=0; S.scoreB=0; S.cards={A:0,B:0};
+S.clockBase=0; S.clockStart=0; S.events=[]; S.votes={}; S.inFlight=false; S.timer=null;
+S.lastSpoke={}; S.reqCount=0; S.lastFrame=null; S.videoReady=false; S.stream=null; S.evId=0; S.speaking=false; S.demoIdx=0;
+S.today = new Date().toISOString().slice(0,10);
+S.reqCount = parseInt(localStorage.getItem('airef.req.'+S.today)||'0',10);
+
+function saveSettings(){
+  var o={}; for(var k in DEFAULTS) o[k]=S[k];
+  localStorage.setItem('airef.settings', JSON.stringify(o));
+}
+
+/* ================= clock ================= */
+function elapsed(){ return S.clockBase + (S.running ? Date.now()-S.clockStart : 0); }
+function fmt(ms){ var t=Math.floor(ms/1000); var m=String(Math.floor(t/60)).padStart(2,'0'); var s=String(t%60).padStart(2,'0'); return m+':'+s; }
+setInterval(function(){ var el=$('#lblClock'); if(el) el.textContent = fmt(elapsed()); }, 250);
+
+/* ================= voice ================= */
+function say(text){
+  if(!S.voice || !text) return;
+  try{
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang='en-IN'; u.rate=1.06; u.pitch=1;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function banner(text, live, conf){
+  var b=$('#banner');
+  S.lastBannerTs = Date.now();
+  b.classList.remove('alert');
+  b.textContent = text || '';
+  if(conf!==undefined && conf!==null){
+    var c=document.createElement('span'); c.className='conf'; c.textContent=conf+'% sure';
+    b.appendChild(c);
+  }
+  b.classList.toggle('live', !!live);
+}
+
+/* ================= camera ================= */
+var canvas = document.createElement('canvas');
+function startCamera(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $('#camOff').textContent = 'This browser cannot use the camera. Open the page over HTTPS in Chrome or Safari.';
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false})
+    .then(function(stream){
+      S.stream = stream;
+      var v = $('#cam'); v.srcObject = stream;
+      var p = v.play(); if(p && p.catch) p.catch(function(){});
+      S.videoReady = true;
+      $('#camOff').classList.add('hidden');
+    })
+    .catch(function(e){
+      $('#camOff').textContent = 'Camera blocked: ' + e.message + ' — allow camera access in the browser settings, then reload.';
+      $('#camOff').classList.remove('hidden');
+    });
+}
+function grabFrame(){
+  var v=$('#cam'); if(!v.videoWidth) return null;
+  var w = S.turbo ? 448 : 640, h = S.turbo ? 252 : 360; canvas.width=w; canvas.height=h;
+  var ctx=canvas.getContext('2d');
+  var vw=v.videoWidth, vh=v.videoHeight, ta=w/h, sa=vw/vh, sw,sh,sx,sy;
+  if(sa>ta){ sh=vh; sw=vh*ta; sx=(vw-sw)/2; sy=0; } else { sw=vw; sh=vw/ta; sx=0; sy=(vh-sh)/2; }
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+  return canvas.toDataURL('image/jpeg', S.turbo ? 0.5 : 0.6).split(',')[1];
+}
+
+/* ================= model schemas ================= */
+var SCHEMA_FRAME = {
+  type:'OBJECT',
+  properties:{
+    quality:{type:'STRING', enum:['good','fair','poor']},
+    events:{type:'ARRAY', items:{type:'OBJECT', properties:{
+      type:{type:'STRING', enum:['foul','yellow_card','red_card','goal','own_goal','shot','save','corner','throw_in','penalty','injury','substitution']},
+      team:{type:'STRING', enum:['A','B','unknown']},
+      confidence:{type:'INTEGER'},
+      detail:{type:'STRING'}
+    }, required:['type','team','confidence','detail'], propertyOrdering:['type','team','confidence','detail']}},
+    ball:{type:'STRING', enum:['A','B','loose','out_of_play','unknown']},
+    standouts:{type:'ARRAY', items:{type:'OBJECT', properties:{
+      team:{type:'STRING'}, shirt:{type:'STRING'},
+      role:{type:'STRING', enum:['GK','CB','MF','FW','unknown']},
+      why:{type:'STRING'}, confidence:{type:'INTEGER'}
+    }, required:['team','shirt','role','why','confidence']}},
+    comment:{type:'STRING'}
+  },
+  required:['quality','events','ball','standouts','comment'],
+  propertyOrdering:['quality','events','ball','standouts','comment']
+};
+var SCHEMA_ANSWER = {type:'OBJECT', properties:{answer:{type:'STRING'}}, required:['answer']};
+var SCHEMA_REPORT = {type:'OBJECT', properties:{
+  motm:{type:'STRING'}, motm_reason:{type:'STRING'},
+  best_gk:{type:'STRING'}, best_cb:{type:'STRING'}, best_mf:{type:'STRING'}, best_fw:{type:'STRING'},
+  summary:{type:'STRING'}
+}, required:['motm','motm_reason','best_gk','best_cb','best_mf','best_fw','summary']};
+
+var SYS_FRAME = [
+'You are an assistant football referee watching a live amateur match through a phone camera held by someone on the touchline.',
+'You see ONE still frame at a time, a few seconds apart. You do not see the video.',
+'Rules:',
+'1. Report only what is clearly visible in this frame. If the frame is blurry, far, dark, or shows nothing decisive, return an empty events list and quality "poor".',
+'2. Never guess a foul, a goal or an offside you cannot actually see. A missed call is much better than a false call.',
+'3. confidence: 90-100 only for something unmistakable (ball clearly over the line, clear handball in view, clear reckless lunge). 60-89 probable. Below 60 do not report it at all.',
+'4. team: "A" or "B" from the kit colours you are told. "unknown" if you cannot tell.',
+'5. Offside cannot be judged from a moving handheld camera: never report offside.',
+'6. standouts: note any player who clearly did something good in this frame (save, tackle, goal, dribble, run). Identify by shirt colour and number if readable, else shirt colour only.',
+'7. comment: one short spoken sentence of live commentary for the spectator, only if something happened. Otherwise empty string.',
+'8. Do not repeat an event that the previous-events list already shows.',
+'9. Speed matters more than prose: keep every text field under 12 words.'
+].join('\n');
+
+/* ================= API ================= */
+function apiUrl(){
+  return 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(S.model) + ':generateContent';
+}
+function callGemini(parts, opts){
+  opts = opts || {};
+  var body = {
+    systemInstruction:{parts:[{text: opts.system || SYS_FRAME}]},
+    contents:[{role:'user', parts: parts}],
+    generationConfig:{
+      temperature: opts.temperature === undefined ? 0.15 : opts.temperature,
+      maxOutputTokens: opts.maxTokens || 700,
+      responseMimeType:'application/json',
+      responseSchema: opts.schema || SCHEMA_FRAME
+    }
+  };
+  return fetch(apiUrl(), {
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':S.apiKey},
+    body: JSON.stringify(body)
+  }).then(function(r){
+    return r.text().then(function(txt){
+      var j = null; try{ j = JSON.parse(txt); }catch(e){}
+      if(!r.ok){
+        var msg = (j && j.error && j.error.message) ? j.error.message : (txt.slice(0,200) || ('HTTP '+r.status));
+        var err = new Error(r.status + ' — ' + msg);
+        err.status = r.status;
+        throw err;
+      }
+      var t = '';
+      if(j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts){
+        t = j.candidates[0].content.parts.map(function(p){ return p.text||''; }).join('');
+      }
+      try{ return JSON.parse(t); }
+      catch(e){ throw new Error('The model did not return JSON: ' + t.slice(0,140)); }
+    });
+  }).then(function(out){
+    S.reqCount++;
+    localStorage.setItem('airef.req.'+S.today, String(S.reqCount));
+    return out;
+  });
+}
+
+function buildPrompt(){
+  var last = S.events.slice(-5).map(function(e){ return e.clock + ' ' + e.type + ' (' + e.team + ')'; }).join('; ') || 'none';
+  return [
+    'Team A: ' + S.teamA + ' — kit: ' + (S.kitA || 'not described') + '.',
+    'Team B: ' + S.teamB + ' — kit: ' + (S.kitB || 'not described') + '.',
+    'Score: ' + S.scoreA + '-' + S.scoreB + '. Match clock: ' + fmt(elapsed()) + '.',
+    'Previous events: ' + last + '.',
+    'This frame is attached. Return the JSON.'
+  ].join('\n');
+}
+
+/* ================= event handling ================= */
+var SPEAK = {
+  foul: function(e,t){ return 'Foul' + (t?', '+t:'') + '.' + (e.detail? ' '+e.detail : ''); },
+  yellow_card: function(e,t){ return 'Yellow card' + (t?', '+t:'') + '.' + (e.detail? ' '+e.detail : ''); },
+  red_card: function(e,t){ return 'Red card' + (t?', '+t:'') + '.' + (e.detail? ' '+e.detail : ''); },
+  goal: function(e,t){ return 'Goal!' + (t? ' '+t : '') + '.' + (e.detail? ' '+e.detail : ''); },
+  own_goal: function(e,t){ return 'Own goal!' + (t? ' '+t : '') + '.' + (e.detail? ' '+e.detail : ''); },
+  shot: function(e,t){ return 'Shot' + (t? ' by '+t:'') + '.'; },
+  save: function(e,t){ return 'Save!' + (e.detail? ' '+e.detail : ''); },
+  corner: function(e,t){ return 'Corner to ' + (t||'the attacking side') + '.'; },
+  throw_in: function(e,t){ return 'Throw in to ' + (t||'the other side') + '.'; },
+  penalty: function(e,t){ return 'Penalty!' + (t? ' '+t : '') + '.' + (e.detail? ' '+e.detail : ''); },
+  injury: function(e,t){ return 'Injury stoppage.' + (e.detail? ' '+e.detail : ''); },
+  substitution: function(e,t){ return 'Substitution.' + (e.detail? ' '+e.detail : ''); }
+};
+var NEEDS_CONFIRM = {goal:1, own_goal:1, penalty:1, yellow_card:1, red_card:1};
+var TYPE_LABEL = {foul:'Foul', yellow_card:'Yellow card', red_card:'Red card', goal:'Goal', own_goal:'Own goal', shot:'Shot', save:'Save', corner:'Corner', throw_in:'Throw in', penalty:'Penalty', injury:'Injury', substitution:'Substitution'};
+
+function teamName(t){ return t==='A' ? S.teamA : t==='B' ? S.teamB : ''; }
+
+function addEvent(type, team, confidence, detail, opts){
+  opts = opts || {};
+  var now = Date.now();
+  // de-dupe the same call from consecutive frames
+  var key = type + '|' + team;
+  if(!opts.manual && S.lastSpoke[key] && now - S.lastSpoke[key] < 25000) return null;
+  S.lastSpoke[key] = now;
+
+  var ev = {
+    id: ++S.evId,
+    clock: fmt(elapsed()),
+    type: type, team: team || 'unknown',
+    confidence: confidence == null ? 100 : confidence,
+    detail: detail || '',
+    manual: !!opts.manual,
+    needsConfirm: !!NEEDS_CONFIRM[type] && !opts.manual && !S.demo,
+    status: opts.manual ? 'confirmed' : 'pending'
+  };
+  S.events.push(ev);
+  if(!ev.needsConfirm) applyEffect(ev);
+  renderEvent(ev);
+  return ev;
+}
+
+function applyEffect(ev){
+  if(ev.status === 'confirmed' && ev.applied) return;
+  ev.applied = true;
+  if(ev.type === 'goal' || ev.type === 'penalty'){ if(ev.team==='A') S.scoreA++; if(ev.team==='B') S.scoreB++; }
+  if(ev.type === 'own_goal'){ if(ev.team==='A') S.scoreB++; if(ev.team==='B') S.scoreA++; }
+  if(ev.type === 'yellow_card' || ev.type === 'red_card'){ if(S.cards[ev.team] !== undefined) S.cards[ev.team]++; }
+  renderScore();
+}
+
+function renderScore(){
+  $('#lblScore').textContent = S.scoreA + ' - ' + S.scoreB;
+  $('#lblA').textContent = S.teamA;
+  $('#lblB').textContent = S.teamB;
+}
+
+function renderEvent(ev){
+  var feed = $('#feed');
+  var row = document.createElement('div');
+  var cls = 'ev';
+  if(ev.type === 'foul') cls += ' foul';
+  else if(ev.type === 'goal' || ev.type === 'own_goal') cls += ' goal';
+  else if(ev.type === 'yellow_card' || ev.type === 'red_card') cls += ' card';
+  else cls += ' info';
+  if(ev.status === 'dismissed') cls += ' dismissed';
+  if(ev.status === 'confirmed' && !ev.manual) cls += ' confirmed';
+  row.className = cls;
+
+  var tn = teamName(ev.team);
+  var head = document.createElement('div');
+  head.style.gridColumn = '1 / -1';
+  head.className = 'evh';
+  head.innerHTML = '<div style="flex:1;min-width:0">'
+    + '<div class="t">' + ev.clock + ' &middot; ' + (tn || 'unclear team') + (ev.manual ? ' &middot; your call' : '') + '</div>'
+    + '<div class="ty">' + (TYPE_LABEL[ev.type] || ev.type) + '</div>'
+    + (ev.detail ? '<div class="d">' + escapeHtml(ev.detail) + '</div>' : '')
+    + '</div>'
+    + '<div class="cf">' + (ev.manual ? '' : ev.confidence + '%') + '</div>';
+  row.appendChild(head);
+
+  if(ev.needsConfirm && ev.status === 'pending'){
+    var acts = document.createElement('div');
+    acts.className = 'acts';
+    var ok = document.createElement('button'); ok.className='ok'; ok.textContent = 'Confirm';
+    var no = document.createElement('button'); no.textContent = 'Not a ' + (TYPE_LABEL[ev.type]||'call').toLowerCase();
+    ok.onclick = function(){
+      ev.status = 'confirmed'; applyEffect(ev);
+      row.className = row.className.replace(' dismissed','') + ' confirmed';
+      acts.remove(); saveReportData();
+      say('Confirmed. ' + (SPEAK[ev.type] ? SPEAK[ev.type](ev, teamName(ev.team)) : ''));
+    };
+    no.onclick = function(){
+      ev.status = 'dismissed'; row.className += ' dismissed'; acts.remove(); saveReportData();
+    };
+    acts.appendChild(ok); acts.appendChild(no);
+    row.appendChild(acts);
+  }
+  feed.appendChild(row);
+  feed.scrollTop = feed.scrollHeight;
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function saveReportData(){ /* events array is the source of truth */ }
+
+/* ================= foul alert: sound, buzz, flash ================= */
+var AC = null;
+function audio(){
+  if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+  if(AC && AC.state === 'suspended'){ try{ AC.resume(); }catch(e){} }
+  return AC;
+}
+function beep(freq, dur, vol){
+  if(!S.alertSound) return;
+  var ac = audio(); if(!ac) return;
+  try{
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square'; o.frequency.value = freq || 880;
+    g.gain.value = vol === undefined ? 0.06 : vol;
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + (dur || 0.14));
+  }catch(e){}
+}
+function foulAlertSound(){ beep(660, 0.12, 0.07); setTimeout(function(){ beep(990, 0.18, 0.07); }, 130); }
+function vibrate(pattern){
+  if(!S.alertSound) return;
+  if(navigator.vibrate){ try{ navigator.vibrate(pattern); }catch(e){} }
+}
+function flashScreen(){
+  var f = $('#flash'); if(!f) return;
+  f.classList.add('on');
+  setTimeout(function(){ f.classList.remove('on'); }, 900);
+}
+
+var SCHEMA_VAR = {type:'OBJECT', properties:{
+  verdict:{type:'STRING', enum:['foul','no_foul','unclear']},
+  foul_type:{type:'STRING'}, offender:{type:'STRING'}, victim:{type:'STRING'},
+  confidence:{type:'INTEGER'}, reason:{type:'STRING'}
+}, required:['verdict','foul_type','offender','victim','confidence','reason']};
+
+var SYS_VAR = [
+'You are a VAR (video assistant referee) taking a second look at ONE still frame from an amateur match.',
+'A first referee flagged a possible foul: "%FIRST%".',
+'Answer only from what is visible in this frame. Look for the contact: a trip, a push, a handball, a late or reckless challenge.',
+'verdict: "foul" only if the frame clearly shows an offence. "no_foul" if it clearly does not. "unclear" if the frame is too blurry, too far, or the contact is hidden.',
+'confidence: 0-100 for your verdict.',
+'offender / victim: shirt colour and number if readable, else shirt colour only, else "unknown".',
+'Be strict. If you cannot see the contact, the verdict is "unclear".'
+].join('\n');
+
+function announceFoul(f, conf, v){
+  var team = teamName(f.team);
+  var detail = f.detail || '';
+  var off = (v && v.offender && v.offender !== 'unknown') ? v.offender : '';
+  if(off && detail.indexOf(off) < 0) detail = (detail ? detail + ' — ' : '') + off;
+  var ev = addEvent('foul', f.team, conf, detail);
+  if(!ev) return;
+  var txt = 'Foul! ' + (team || 'Unclear team') + (v && v.foul_type ? ' — ' + v.foul_type : '') + '.';
+  banner(txt + (f.detail ? ' ' + f.detail : ''), true, conf);
+  $('#banner').classList.add('alert');
+  flashScreen();
+  foulAlertSound();
+  vibrate([140, 80, 200]);
+  say(txt);
+}
+
+function verifyFoul(f, b64){
+  var first = 'foul by ' + (teamName(f.team) || 'unknown team') + ': ' + (f.detail || 'no detail');
+  return callGemini([{inlineData:{mimeType:'image/jpeg', data:b64}},
+      {text:'First referee flagged: ' + first + '. Return the JSON.'}], {
+    system: SYS_VAR.replace('%FIRST%', first.replace(/"/g, "'")),
+    schema: SCHEMA_VAR, maxTokens: 260, temperature: 0.1
+  }).then(function(v){
+    if(v.verdict === 'foul' && v.confidence >= 55){
+      announceFoul(f, Math.round((f.confidence + v.confidence) / 2), v);
+    } else {
+      addEvent('foul', f.team, f.confidence, (f.detail || '') + ' — second look: ' + (v.verdict === 'no_foul' ? 'not a foul' : 'unclear'));
+    }
+  }).catch(function(){ announceFoul(f, f.confidence, null); });
+}
+
+function handleFoul(f, b64){
+  if(!S.varCheck){ announceFoul(f, f.confidence, null); return Promise.resolve(); }
+  return verifyFoul(f, b64);
+}
+
+/* ================= live loop ================= */
+function processFrame(res, b64){
+  if(!res) return Promise.resolve();
+  if(res.quality === 'poor' && (!res.events || !res.events.length)){
+    banner('Camera is too far / blurry — move closer to the play', false);
+  }
+  var fouls = [];
+  (res.events || []).forEach(function(e){
+    if(e.confidence < 55) return;
+    if(e.type === 'foul'){ if(e.confidence >= S.foulThreshold) fouls.push(e); return; }
+    var ev = addEvent(e.type, e.team, e.confidence, e.detail);
+    if(!ev) return;
+    var txt = SPEAK[e.type] ? SPEAK[e.type](ev, teamName(e.team)) : '';
+    if(txt){ banner(txt, true, ev.confidence); say(txt); }
+  });
+  (res.standouts || []).forEach(function(s){
+    if(s.confidence < 50) return;
+    var k = (s.team||'?') + '|' + (s.shirt||'unknown') + '|' + (s.role||'unknown');
+    if(!S.votes[k]) S.votes[k] = {team:s.team, shirt:s.shirt, role:s.role, score:0, n:0, notes:[]};
+    S.votes[k].score += s.confidence; S.votes[k].n++;
+    if(s.why && S.votes[k].notes.length < 4) S.votes[k].notes.push(s.why);
+  });
+  if(res.comment && Date.now() - (S.lastComment||0) > 25000){
+    S.lastComment = Date.now();
+    banner(res.comment, true);
+    say(res.comment);
+  }
+  if(!fouls.length) return Promise.resolve();
+  var chain = Promise.resolve();
+  fouls.forEach(function(f){ chain = chain.then(function(){ return handleFoul(f, b64); }); });
+  return chain;
+}
+
+function tick(){
+  if(!S.running) return Promise.resolve();
+  if(S.demo){ demoTick(); return Promise.resolve(); }
+  if(!S.apiKey){ banner('No API key saved — open settings or turn on Demo mode.', false); return Promise.resolve(); }
+  var b64 = grabFrame();
+  if(!b64) return Promise.resolve();
+  S.lastFrame = b64;
+  S.inFlight = true;
+  var t0 = Date.now();
+  if(Date.now() - (S.lastBannerTs||0) > 8000) banner('Watching…', false);
+  return callGemini([{inlineData:{mimeType:'image/jpeg', data:b64}}, {text: buildPrompt()}], {maxTokens: S.turbo ? 300 : 500})
+    .then(function(res){ return processFrame(res, b64); })
+    .catch(function(e){
+      banner(errText(e), false);
+      if(e.status === 429){
+        S.backoffMs = Math.min(60000, (S.backoffMs || 15000) * 2);
+        S.backoffUntil = Date.now() + S.backoffMs;
+        banner('Free quota limit reached — cooling down ' + Math.round(S.backoffMs/1000) + ' s…', false);
+      }
+    })
+    .then(function(){
+      S.inFlight = false;
+      if(!S.backoffUntil || Date.now() > S.backoffUntil) S.backoffMs = 15000;
+      S.latency = Date.now() - t0;
+      var el = $('#lblLat');
+      if(el){ el.textContent = (S.latency/1000).toFixed(1) + ' s per look'; el.classList.remove('hidden'); }
+    });
+}
+function errText(e){
+  var m = e.message || String(e);
+  if(e.status === 401 || e.status === 403) return 'Key rejected: ' + m;
+  if(e.status === 404) return 'Model "' + S.model + '" not available on your key — pick another in settings.';
+  if(e.status === 429) return 'Free quota hit — cooling down, then it carries on by itself.';
+  if(e.status === 400) return 'Request error: ' + m;
+  return 'Error: ' + m;
+}
+
+function loop(){
+  clearTimeout(S.timer);
+  if(!S.running) return;
+  var started = Date.now();
+  tick().then(function(){
+    if(!S.running) return;
+    var wait = Math.max(0, S.interval - (Date.now() - started));
+    if(S.backoffUntil && Date.now() < S.backoffUntil) wait = Math.max(wait, S.backoffUntil - Date.now());
+    S.timer = setTimeout(loop, wait);
+  });
+}
+
+/* ================= demo mode ================= */
+var DEMO = [
+  [0, 'foul', 'A', 78, 'blue 7 clips the striker from behind'],
+  [1, 'shot', 'A', 66, 'shot from the edge of the box, just wide'],
+  [2, 'save', 'B', 82, 'keeper tips it over the bar'],
+  [3, 'corner', 'A', 90, ''],
+  [4, 'goal', 'A', 84, 'header from the corner, bottom corner'],
+  [5, 'foul', 'B', 71, 'white 4 pulls the shirt'],
+  [6, 'yellow_card', 'B', 80, 'white 4 booked for the pull'],
+  [7, 'goal', 'B', 76, 'breakaway, low shot past the keeper'],
+  [8, 'foul', 'A', 68, 'late tackle in midfield'],
+  [9, 'shot', 'B', 60, 'long shot straight at the keeper'],
+  [10, 'save', 'A', 88, 'full stretch save to the left']
+];
+var DEMO_STANDOUT = [
+  ['A','blue 9','FW', 80, 'header goal and constant movement'],
+  ['B','white 1','GK', 78, 'two strong saves'],
+  ['A','blue 5','CB', 70, 'clean tackles'],
+  ['B','white 4','CB', 62, 'strong in the air'],
+  ['A','blue 8','MF', 68, 'controls midfield']
+];
+function demoTick(){
+  if(S.demoIdx >= DEMO.length){ S.demoIdx = DEMO.length; return; }
+  var d = DEMO[S.demoIdx++];
+  addEvent(d[1], d[2], d[3], d[4]);
+  var ev = S.events[S.events.length-1];
+  if(ev){
+    var txt = SPEAK[d[1]] ? SPEAK[d[1]](ev, teamName(d[2])) : '';
+    banner(txt, true, d[3]); say(txt);
+    if(d[1] === 'foul'){ $('#banner').classList.add('alert'); flashScreen(); foulAlertSound(); vibrate([140,80,200]); }
+  }
+  var st = DEMO_STANDOUT[Math.min(S.demoIdx-1, DEMO_STANDOUT.length-1)];
+  var k = st[0]+'|'+st[1]+'|'+st[2];
+  if(!S.votes[k]) S.votes[k] = {team:st[0], shirt:st[1], role:st[2], score:0, n:0, notes:[]};
+  S.votes[k].score += st[3]; S.votes[k].n++;
+  if(S.votes[k].notes.length < 4) S.votes[k].notes.push(st[4]);
+}
+
+/* ================= match flow ================= */
+function setPhase(p){
+  S.phase = p;
+  var b = $('#btnFlow');
+  var half = $('#lblHalf');
+  var rec = $('#lblRec');
+  if(p==='idle'){ b.textContent='Start match'; b.className='big acc'; half.textContent='1st half'; rec.classList.add('hidden'); }
+  if(p==='1H'){ b.textContent='Half time'; b.className='big warn'; half.textContent='1st half'; rec.classList.remove('hidden'); }
+  if(p==='HT'){ b.textContent='Start 2nd half'; b.className='big acc'; half.textContent='Half time'; rec.classList.add('hidden'); }
+  if(p==='2H'){ b.textContent='Full time'; b.className='big warn'; half.textContent='2nd half'; rec.classList.remove('hidden'); }
+  if(p==='FT'){ b.textContent='New match'; b.className='big acc'; half.textContent='Full time'; rec.classList.add('hidden'); }
+}
+function startClock(){ S.clockStart = Date.now(); S.running = true; }
+function stopClock(){ S.clockBase = elapsed(); S.running = false; }
+
+function onFlow(){
+  audio();
+  if(S.phase === 'idle'){
+    setPhase('1H'); startClock(); banner('Kick off. Watching the game.', true); say('Kick off.');
+    loop();
+  } else if(S.phase === '1H'){
+    stopClock(); setPhase('HT'); banner('Half time. ' + S.scoreA + ' - ' + S.scoreB, true); say('Half time. ' + S.teamA + ' ' + S.scoreA + ', ' + S.teamB + ' ' + S.scoreB + '.');
+  } else if(S.phase === 'HT'){
+    setPhase('2H'); startClock(); banner('Second half under way.', true); say('Second half.');
+    loop();
+  } else if(S.phase === '2H'){
+    stopClock(); setPhase('FT'); clearTimeout(S.timer); banner('Full time.', true);
+    endMatch();
+  } else if(S.phase === 'FT'){
+    resetMatch();
+  }
+}
+
+function manualGoal(team){
+  var ev = addEvent('goal', team, 100, 'logged by you', {manual:true});
+  var txt = 'Goal! ' + teamName(team) + '. ' + S.scoreA + ' ' + S.scoreB + '.';
+  banner(txt, true); say(txt);
+}
+
+function resetMatch(){
+  S.scoreA=0; S.scoreB=0; S.cards={A:0,B:0}; S.clockBase=0; S.clockStart=0; S.events=[]; S.votes={};
+  S.lastSpoke={}; S.demoIdx=0; S.evId=0; S.running=false;
+  $('#feed').innerHTML=''; renderScore(); setPhase('idle');
+  banner('Tap Start match when you are ready.', false);
+  show('v-match');
+}
+
+/* ================= ask the ref ================= */
+function askRef(){
+  var q = $('#askInput').value.trim();
+  if(!q) return;
+  $('#askInput').value = '';
+  if(S.demo){ banner('Demo mode: ' + q, false); return; }
+  if(!S.apiKey){ banner('Add a key in settings first.', false); return; }
+  var parts = [];
+  if(S.lastFrame) parts.push({inlineData:{mimeType:'image/jpeg', data:S.lastFrame}});
+  parts.push({text:'The spectator asks: "' + q + '". Answer in at most two short spoken sentences, as the referee would. If you cannot tell from the frame, say so plainly.'});
+  banner('Thinking…', false);
+  callGemini(parts, {schema:SCHEMA_ANSWER, maxTokens:200, temperature:0.2, system:'You are a football referee answering a spectator on the touchline. Be short, plain and honest about what you can and cannot see.'})
+    .then(function(r){ banner(r.answer, true); say(r.answer); })
+    .catch(function(e){ banner(errText(e), false); });
+}
+
+/* ================= full time report ================= */
+function tallyVotes(){
+  var out = {GK:[], CB:[], MF:[], FW:[], unknown:[]};
+  Object.keys(S.votes).forEach(function(k){
+    var v = S.votes[k];
+    var role = (v.role||'unknown').toUpperCase();
+    if(!out[role]) out[role] = [];
+    out[role].push({name:(v.shirt||'unknown') + ' (' + teamName(v.team) + ')', score:v.score, notes:v.notes});
+  });
+  for(var r in out) out[r].sort(function(a,b){ return b.score - a.score; });
+  return out;
+}
+function bestOf(list){ return list && list.length ? list[0].name : 'not enough evidence'; }
+
+function endMatch(){
+  var votes = tallyVotes();
+  var lines = S.events.map(function(e){
+    return e.clock + '  ' + (TYPE_LABEL[e.type]||e.type) + '  ' + (teamName(e.team)||'unclear') + (e.detail ? ' — ' + e.detail : '') + '  [' + e.confidence + '%' + (e.status==='dismissed' ? ', dismissed' : '') + ']';
+  }).join('\n') || 'No events logged.';
+
+  var tally = Object.keys(votes).map(function(role){
+    return role + ': ' + votes[role].slice(0,3).map(function(p){ return p.name + ' (score ' + p.score + ') ' + (p.notes[0]||''); }).join(' | ');
+  }).join('\n') || 'No player notes.';
+
+  var prompt = 'FULL TIME.\n' + S.teamA + ' ' + S.scoreA + ' - ' + S.scoreB + ' ' + S.teamB + '.\n\nMatch log:\n' + lines
+    + '\n\nPlayer notes gathered during the match (shirt colour/number as seen by the camera):\n' + tally
+    + '\n\nPick the man of the match and the best player in each role (goalkeeper, centre-back, midfielder, forward) using ONLY this evidence. Name players exactly as written in the notes (shirt colour and number). If there is no evidence for a role, write "not enough evidence". Then write a summary of 3-5 short sentences: the scoreline, the key moments, and the decisive player.';
+
+  if(S.demo || !S.apiKey){
+    return showReport({
+      motm: bestOf(votes.FW) !== 'not enough evidence' ? bestOf(votes.FW) : bestOf(votes.MF),
+      motm_reason:'Demo data.', best_gk: bestOf(votes.GK), best_cb: bestOf(votes.CB), best_mf: bestOf(votes.MF), best_fw: bestOf(votes.FW),
+      summary:'Demo match. ' + S.scoreA + '-' + S.scoreB + '.'
+    });
+  }
+
+  banner('Writing the match report…', false);
+  callGemini([{text: prompt}], {schema:SCHEMA_REPORT, maxTokens:800, temperature:0.3,
+    system:'You are a football match analyst writing the full-time report for a grassroots match watched through a phone camera. Be concrete and brief. Never invent a player name that is not in the notes. If the evidence is thin, say so.'})
+    .then(function(rep){ showReport(rep); })
+    .catch(function(e){
+      showReport({
+        motm: bestOf(votes.FW) !== 'not enough evidence' ? bestOf(votes.FW) : bestOf(votes.MF),
+        motm_reason:'', best_gk: bestOf(votes.GK), best_cb: bestOf(votes.CB), best_mf: bestOf(votes.MF), best_fw: bestOf(votes.FW),
+        summary:'Report service error: ' + e.message
+      });
+    });
+}
+
+function showReport(rep){
+  $('#rScore').textContent = S.teamA + ' ' + S.scoreA + ' - ' + S.scoreB + ' ' + S.teamB;
+  $('#rMotm').textContent = rep.motm || 'not enough evidence';
+  $('#rGk').textContent = rep.best_gk || 'not enough evidence';
+  $('#rCb').textContent = rep.best_cb || 'not enough evidence';
+  $('#rMf').textContent = rep.best_mf || 'not enough evidence';
+  $('#rFw').textContent = rep.best_fw || 'not enough evidence';
+  $('#rSummary').textContent = (rep.motm_reason ? 'Man of the match: ' + rep.motm + ' — ' + rep.motm_reason + '\n\n' : '') + (rep.summary || '');
+  show('v-report');
+  say('Full time. ' + S.teamA + ' ' + S.scoreA + ', ' + S.teamB + ' ' + S.scoreB + '. Man of the match: ' + (rep.motm || 'not decided') + '.');
+}
+
+/* ================= views ================= */
+function show(id){
+  ['v-setup','v-match','v-report'].forEach(function(v){ $('#'+v).classList.toggle('hidden', v !== id); });
+  window.scrollTo(0,0);
+}
+
+/* ================= settings UI ================= */
+function fillModels(select, list){
+  select.innerHTML = '';
+  list.forEach(function(m){
+    var o = document.createElement('option'); o.value = m; o.textContent = m; select.appendChild(o);
+  });
+  if(list.indexOf(S.model) < 0){ var o = document.createElement('option'); o.value = S.model; o.textContent = S.model; select.appendChild(o); }
+  select.value = S.model;
+}
+function loadModels(select, hintEl){
+  if(!S.apiKey){ if(hintEl) hintEl.textContent = 'Add your key first.'; return; }
+  if(hintEl) hintEl.textContent = 'Loading…';
+  fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers:{'x-goog-api-key':S.apiKey}})
+    .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
+    .then(function(res){
+      if(!res.ok){
+        var m = (res.j && res.j.error && res.j.error.message) || ('HTTP ' + res.status);
+        if(hintEl) hintEl.textContent = 'Could not list models: ' + m;
+        return;
+      }
+      var list = (res.j.models||[])
+        .filter(function(m){ return m.supportedGenerationMethods && m.supportedGenerationMethods.indexOf('generateContent') >= 0; })
+        .map(function(m){ return m.name.replace('models/',''); })
+        .filter(function(n){ return n.indexOf('gemini') >= 0 || n.indexOf('gemma') >= 0; });
+      if(!list.length){ if(hintEl) hintEl.textContent = 'No text models returned for this key.'; return; }
+      fillModels(select, list);
+      if(hintEl) hintEl.textContent = list.length + ' models available. Pick the fastest "flash-lite" one for live use.';
+    })
+    .catch(function(e){ if(hintEl) hintEl.textContent = 'Network error: ' + e.message; });
+}
+
+function bindToggle(el, get, set){
+  function paint(){ el.classList.toggle('on', !!get()); }
+  el.onclick = function(){ set(!get()); paint(); };
+  el._paint = paint;
+  paint();
+}
+function paintSwitch(sel){ var el = $(sel); if(el && el._paint) el._paint(); }
+function applyTurbo(){
+  if(S.turbo){ S.interval = 1000; S.varCheck = false; }
+  else { S.varCheck = true; if(S.interval < 3000) S.interval = 5000; }
+  saveSettings();
+  var ii = $('#inInterval'); if(ii) ii.value = String(S.interval);
+  var si = $('#sInterval'); if(si) si.value = String(S.interval);
+  paintSwitch('#swVar'); paintSwitch('#swVar2');
+}
+
+/* ================= init ================= */
+function initSetup(){
+  $('#inTeamA').value = S.teamA; $('#inTeamB').value = S.teamB;
+  $('#inKitA').value = S.kitA; $('#inKitB').value = S.kitB;
+  $('#inKey').value = S.apiKey;
+  $('#inInterval').value = String(S.interval);
+  fillModels($('#inModel'), [S.model]);
+  bindToggle($('#swVoice'), function(){ return S.voice; }, function(v){ S.voice = v; saveSettings(); });
+  bindToggle($('#swDemo'), function(){ return S.demo; }, function(v){ S.demo = v; saveSettings(); });
+  bindToggle($('#swTurbo'), function(){ return S.turbo; }, function(v){ S.turbo = v; applyTurbo(); });
+  bindToggle($('#swVar'), function(){ return S.varCheck; }, function(v){ S.varCheck = v; saveSettings(); });
+  bindToggle($('#swSound'), function(){ return S.alertSound; }, function(v){ S.alertSound = v; saveSettings(); });
+  $('#inSens').value = String(S.foulThreshold);
+  $('#btnModels').onclick = function(){ loadModels($('#inModel'), $('#modelHint')); };
+
+  $('#btnSave').onclick = function(){
+    S.teamA = $('#inTeamA').value.trim() || 'Team A';
+    S.teamB = $('#inTeamB').value.trim() || 'Team B';
+    S.kitA = $('#inKitA').value.trim(); S.kitB = $('#inKitB').value.trim();
+    S.apiKey = $('#inKey').value.trim();
+    S.model = $('#inModel').value || S.model;
+    S.interval = parseInt($('#inInterval').value, 10) || 5000;
+    S.foulThreshold = parseInt($('#inSens').value, 10) || 70;
+    saveSettings();
+    if(!S.apiKey && !S.demo){
+      S.demo = true; saveSettings(); $('#swDemo').classList.add('on');
+    }
+    enterMatch();
+  };
+}
+
+function enterMatch(){
+  renderScore();
+  setPhase(S.phase === 'idle' ? 'idle' : S.phase);
+  show('v-match');
+  if(!S.stream) startCamera();
+}
+
+function initMatch(){
+  $('#btnFlow').onclick = onFlow;
+  $('#btnGoalA').onclick = function(){ manualGoal('A'); };
+  $('#btnGoalB').onclick = function(){ manualGoal('B'); };
+  $('#btnAsk').onclick = askRef;
+  $('#askInput').addEventListener('keydown', function(e){ if(e.key === 'Enter') askRef(); });
+  $('#btnSettings').onclick = openSettings;
+  $('#btnCopy').onclick = function(){
+    var txt = 'AI Referee — full time\n' + $('#rScore').textContent + '\n'
+      + 'Man of the match: ' + $('#rMotm').textContent + '\n'
+      + 'Best GK: ' + $('#rGk').textContent + '\n'
+      + 'Best CB: ' + $('#rCb').textContent + '\n'
+      + 'Best MF: ' + $('#rMf').textContent + '\n'
+      + 'Best FW: ' + $('#rFw').textContent + '\n\n' + $('#rSummary').textContent;
+    if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ $('#btnCopy').textContent = 'Copied'; setTimeout(function(){ $('#btnCopy').textContent = 'Copy report'; }, 1500); });
+  };
+  $('#btnNew').onclick = function(){ resetMatch(); };
+}
+
+function openSettings(){
+  $('#sTeamA').value = S.teamA; $('#sTeamB').value = S.teamB;
+  $('#sKitA').value = S.kitA; $('#sKitB').value = S.kitB;
+  $('#sKey').value = S.apiKey; $('#sInterval').value = String(S.interval);
+  fillModels($('#sModel'), [S.model]);
+  bindToggle($('#swVoice2'), function(){ return S.voice; }, function(v){ S.voice = v; saveSettings(); });
+  bindToggle($('#swDemo2'), function(){ return S.demo; }, function(v){ S.demo = v; saveSettings(); });
+  bindToggle($('#swTurbo2'), function(){ return S.turbo; }, function(v){ S.turbo = v; applyTurbo(); });
+  bindToggle($('#swVar2'), function(){ return S.varCheck; }, function(v){ S.varCheck = v; saveSettings(); });
+  bindToggle($('#swSound2'), function(){ return S.alertSound; }, function(v){ S.alertSound = v; saveSettings(); });
+  $('#sSens').value = String(S.foulThreshold);
+  $('#sModels').onclick = function(){ loadModels($('#sModel'), null); };
+  $('#modal').classList.remove('hidden');
+}
+function closeSettings(){
+  S.teamA = $('#sTeamA').value.trim() || 'Team A';
+  S.teamB = $('#sTeamB').value.trim() || 'Team B';
+  S.kitA = $('#sKitA').value.trim(); S.kitB = $('#sKitB').value.trim();
+  S.apiKey = $('#sKey').value.trim();
+  S.model = $('#sModel').value || S.model;
+  S.interval = parseInt($('#sInterval').value, 10) || 5000;
+  S.foulThreshold = parseInt($('#sSens').value, 10) || 70;
+  saveSettings(); renderScore(); $('#modal').classList.add('hidden');
+}
+
+initSetup();
+initMatch();
+$('#btnSaveSettings').onclick = closeSettings;
+$('#btnCloseSettings').onclick = function(){ $('#modal').classList.add('hidden'); };
+
+// Expose a tiny bit for debugging
+window.__airef = S;
+})();
+</script>
+</body>
+</html>
